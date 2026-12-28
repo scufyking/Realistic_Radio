@@ -16,7 +16,7 @@ Copy one file, `realistic-radio.dll`, into the game's `plugins` folder, start ET
 
 > **Version 1.9.0** · [Changes](CHANGELOG.md)
 >
-> **Status:** Tested in ETS2 1.61 (Windows x64) with several MAN and Scania models and mod trucks: the plugin loads, reads the truck position, switches stations by region, plays audio and shows station and volume on the navigation screen. American Truck Simulator data is included but ATS is untested.
+> **Status:** Tested in ETS2 1.62 (Windows x64) with several MAN and Scania models and mod trucks: the plugin loads, reads the truck position, switches stations by region, plays audio and shows station and volume on the navigation screen. American Truck Simulator data is included but ATS is untested.
 
 ---
 
