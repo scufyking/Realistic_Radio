@@ -216,6 +216,8 @@ const std::vector<Page>& Pages() {
                    "Grid + frame of the display in the truck (drag the menu by its title)", [](Config& c) -> bool& { return c.screen.grid; }),
             Button("Automatisch erkennen (Beta)", "Detect automatically (beta)", "Im LKW sitzen, Navigation sichtbar", "Sit in the truck with the navigation visible",
                    "Erkennen", "Detect", SettingsMenu::DetectScreen),
+            Button("Radio-Overlay reparieren", "Fix radio overlay", "Falls die Anzeige im LKW nach dem Start fehlt: Hook neu setzen", "If the in-cab display is missing after the start: hook it again",
+                   "Reparieren", "Fix", SettingsMenu::FixOverlay),
             Slider("Bereich links (X)", "Area left (X)", "", "", [](Config& c) -> double& { return c.screen.areaX; }, 0, 0.95, 0.01, two),
             Slider("Bereich oben (Y)", "Area top (Y)", "", "", [](Config& c) -> double& { return c.screen.areaY; }, 0, 0.95, 0.01, two),
             Slider("Breite", "Width", "", "", [](Config& c) -> double& { return c.screen.areaW; }, 0.05, 1, 0.01, two),

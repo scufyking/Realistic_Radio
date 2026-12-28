@@ -14,7 +14,7 @@ By **ScufyKing**. The whole radio runs inside the game:
 
 Copy one file, `realistic-radio.dll`, into the game's `plugins` folder, start ETS2, and the radio plays. Station data and sounds are built into the DLL.
 
-> **Version 1.8.4** · [Changes](CHANGELOG.md)
+> **Version 1.9.0** · [Changes](CHANGELOG.md)
 >
 > **Status:** Tested in ETS2 1.61 (Windows x64) with several MAN and Scania models and mod trucks: the plugin loads, reads the truck position, switches stations by region, plays audio and shows station and volume on the navigation screen. American Truck Simulator data is included but ATS is untested.
 
@@ -431,7 +431,7 @@ Messages and calls are kept in `realistic-radio\phone-ets2.json` (`phone-ats.jso
 
 The phone settings belong to the screen settings and are therefore kept **per truck preset**: switch to a truck with its own preset and its phone settings are loaded (log: `Phone: …`).
 
-**Add-ons – more apps on the phone:** add-ons bring their own apps to the home screen, e.g. **Jobs+** (`realistic-radio-jobs.dll`: own jobs via F5/F9, single player only) and **Web-App** (`realistic-radio-webapp.dll`: Spotify on the phone via WebView2). Put the DLLs next to `realistic-radio.dll` into the `plugins` folder. Building your own add-ons: see `sdk/addon/README.md`.
+**Add-ons – more apps on the phone:** add-ons bring their own apps to the home screen, e.g. **Jobs+** (`realistic-radio-jobs.dll`: own jobs, single player only), **Bus+** (`realistic-radio-bus.dll`: timetable and own bus lines), **Live** (`realistic-radio-live.dll`: jobs and lines straight into the running game, without F5/F9) and **Web-App** (`realistic-radio-webapp.dll`: Spotify on the phone via WebView2). Put the DLLs next to `realistic-radio.dll` into the `plugins` folder. Building your own add-ons: see `sdk/addon/README.md`.
 
 ### Truck presets (`"presets"`, `"activePreset"`, `"presetAuto"`)
 

@@ -33,7 +33,7 @@
 #include <string>
 #include <vector>
 
-#define WA_VERSION "1.1.0"
+#define WA_VERSION "1.2.0"
 using json = nlohmann::json;
 
 namespace {
@@ -45,6 +45,9 @@ const IID kIID_CdpEvent = {0xe2fda4be, 0x5456, 0x406c, {0xa2, 0x61, 0x3d, 0x45, 
 const IID kIID_ScriptCompleted = {0x49511172, 0xcc67, 0x4bca, {0x99, 0x23, 0x13, 0x71, 0x12, 0xf4, 0xc4, 0xcc}};
 const IID kIID_NewWindow = {0xd4c185fe, 0xc81c, 0x4989, {0x97, 0xaf, 0x2d, 0x3f, 0xa7, 0xab, 0x56, 0x51}};
 const IID kIID_EnvOptions = {0x2fde08a8, 0x1e9a, 0x4766, {0x8c, 0x05, 0x95, 0xa9, 0xce, 0xb9, 0xd1, 0xc5}};
+const IID kIID_WebMessage = {0x57213f19, 0x00e6, 0x49fa, {0x8e, 0x07, 0x89, 0x8e, 0xa0, 0x1e, 0xcb, 0xd2}};
+const IID kIID_AddScript = {0xb99369f3, 0x9b11, 0x47b5, {0xbc, 0x6f, 0x8e, 0x78, 0x95, 0xfc, 0xea, 0x17}};
+const IID kIID_ExecScript = {0x49511172, 0xcc67, 0x4bca, {0x99, 0x23, 0x13, 0x71, 0x12, 0xf4, 0xc4, 0xcc}};
 
 // a COM callback object around a lambda
 template <class I, class... A>
@@ -261,6 +264,9 @@ struct View {
     std::wstring edit; size_t caret = 0;
     bool canBack = false, canForward = false, loading = false;
     int pressedBtn = -1;                 // toolbar button under the mouse button
+    // media (1.2.0): what this page plays, reported by the injected script, so the radio fades out and shows the title
+    bool mediaPlaying = false, mediaMsgSeen = false;
+    std::wstring mTitle, mArtist, mAlbum;
     int Bar() const { return set.browser ? std::max(36, std::min(64, areaH / 14)) : 0; }   // height of the address bar
     int PageH() const { return std::max(1, areaH - Bar()); }
 };
@@ -272,7 +278,142 @@ struct Shared {
     bool envCreating = false, envFailed = false;
     IWICImagingFactory* wic = nullptr;
     std::vector<View*> views;
+    bool mediaActive = false;    // 1.2.0: the radio is currently told that a page plays music
+    DWORD mediaRegAt = 0;        // last rr.media_register (kept alive ~1x per second)
+    DWORD mediaStopAt = 0;       // 1.2.0: when the music stopped - a short grace bridges track changes
+    View* mediaOwner = nullptr;  // 1.2.0: the page whose music plays (radio buttons are sent here)
 } g;
+
+// 1.2.0: told to every page at load. It watches the page's media (the <audio>/<video> elements and the Media Session
+// that Spotify, YouTube Music ... set) and posts the state to the add-on. No audio of the page is touched.
+const wchar_t* kMediaScript = LR"JS(
+(function(){
+  if (window.__rrMedia) return; window.__rrMedia = 1;
+  if (window.top !== window) return;
+  var last = "";
+  var tracked = [];
+  function track(e){
+    if(!e || tracked.indexOf(e) >= 0) return;
+    tracked.push(e);
+    ['play','playing','pause','ended','emptied'].forEach(function(ev){ try{ e.addEventListener(ev, function(){ send(true); }); }catch(x){} });
+  }
+  // Spotify & co. create a detached <audio> element that querySelectorAll never sees.
+  // Catch it at CREATION - observe only, we never touch play()/pause(), so Spotify's protected playback stays untouched.
+  try {
+    var oCreate = Document.prototype.createElement;
+    Document.prototype.createElement = function(){
+      var el = oCreate.apply(this, arguments);
+      try { if (el && (el.tagName === 'AUDIO' || el.tagName === 'VIDEO')) track(el); } catch(x){}
+      return el;
+    };
+  } catch(e){}
+  try {
+    var OAudio = window.Audio;
+    if (OAudio) { var NA = function(){ var a = arguments.length ? new OAudio(arguments[0]) : new OAudio(); track(a); return a; }; NA.prototype = OAudio.prototype; window.Audio = NA; }
+  } catch(e){}
+  function scan(){
+    try { var dom = document.querySelectorAll('audio,video'); for(var k=0;k<dom.length;k++) track(dom[k]); } catch(e){}
+    var playing = false;
+    for (var i=0;i<tracked.length;i++){ var e=tracked[i]; try{ if(!e.paused && !e.ended && e.readyState>=2) playing = true; }catch(x){} }
+    var ms = "none";
+    try { if (navigator.mediaSession && navigator.mediaSession.playbackState) ms = navigator.mediaSession.playbackState; } catch(e){}
+    if (ms === 'playing') playing = true;
+    var t="",a="",al="";
+    try { var m = navigator.mediaSession && navigator.mediaSession.metadata;
+      if(m){ t=m.title||""; a=m.artist||""; al=m.album||""; } } catch(e){}
+    if(!t) t = document.title || "";
+    return {t:"media", playing:playing, title:t, artist:a, album:al, na:tracked.length, ms:ms};
+  }
+  function send(force){
+    var o = scan();
+    var key = (o.playing?"1":"0")+"|"+o.title+"|"+o.na+"|"+o.ms;
+    if(!force && key===last) return; last = key;
+    try { window.chrome.webview.postMessage(JSON.stringify(o)); } catch(e){}
+  }
+  function click(sel){ try{ var b=document.querySelector(sel); if(b){ b.click(); return true; } }catch(e){} return false; }
+  // control API called from the host (radio buttons): play/pause, next, previous, set volume 0..1
+  window.__rrMediaCtl = {
+    playpause: function(){
+      // prefer the site's own play/pause button (Spotify keeps its protected state consistent); only then touch the element
+      if(!click('[data-testid="control-button-playpause"],.ytp-play-button,[aria-label="Play"],[aria-label="Pause"]')){
+        var any=false; for(var i=0;i<tracked.length;i++){ try{ if(!tracked[i].paused) any=true; }catch(x){} }
+        if(any){ for(var j=0;j<tracked.length;j++){ try{ tracked[j].pause(); }catch(x){} } }
+        else if(tracked.length){ try{ tracked[tracked.length-1].play(); }catch(x){} }
+      }
+      setTimeout(function(){ send(true); }, 120);
+    },
+    next: function(){
+      if(!click('[data-testid="control-button-skip-forward"],.ytp-next-button,[aria-label="Next"],[aria-label*="chste"]')){
+        try{ if(navigator.mediaSession){} }catch(x){}
+      }
+      setTimeout(function(){ send(true); }, 400);
+    },
+    prev: function(){
+      click('[data-testid="control-button-skip-back"],[aria-label="Previous"],[aria-label*="orherige"]');
+      setTimeout(function(){ send(true); }, 400);
+    },
+    setVol: function(v){ for(var i=0;i<tracked.length;i++){ try{ tracked[i].volume=v; }catch(x){} } }
+  };
+  document.addEventListener('play', function(){ send(true); }, true);
+  document.addEventListener('pause', function(){ send(true); }, true);
+  setInterval(function(){ send(false); }, 1000);
+  setTimeout(function(){ send(true); }, 400);
+  setTimeout(function(){ send(true); }, 2500);
+})();
+)JS";
+
+// one of the pages plays -> tell the radio (it fades out and shows the title); none plays -> let it come back
+void UpdateMedia() {
+    if (!rr.media_set || !rr.media_register) return;
+    View* owner = nullptr;
+    for (View* v : g.views) if (v->mediaPlaying) { owner = v; break; }
+    DWORD now = GetTickCount();
+    auto report = [&](View* o) {   // ~1x per second is enough to stay "alive" for the radio
+        if (now - g.mediaRegAt < 900) return;
+        g.mediaRegAt = now;
+        rr.media_register(L"Realistic Radio Web-App");
+        rr.media_set(o->set.name.c_str(), o->mTitle.c_str(), o->mArtist.c_str(), o->mAlbum.c_str(), 3, -1, -1, 0);
+    };
+    if (owner) {
+        g.mediaOwner = owner; g.mediaStopAt = 0;
+        if (!g.mediaActive) { g.mediaActive = true; g.mediaRegAt = 0; Log("media plays (" + Utf8(owner->set.name) + "): the radio fades out"); }
+        report(owner);
+    } else if (g.mediaActive) {
+        if (g.mediaStopAt == 0) g.mediaStopAt = now;   // short grace so a track change does not let the radio back in
+        if (now - g.mediaStopAt >= 3500) {
+            g.mediaActive = false; g.mediaStopAt = 0;
+            if (rr.media_none) rr.media_none();
+            Log("media stopped: the radio comes back");
+        } else if (g.mediaOwner) {
+            report(g.mediaOwner);   // keep the radio ducked across the gap
+        }
+    }
+}
+
+// run a bit of JavaScript in a page (radio buttons -> the page's player)
+void Exec(View& v, const std::wstring& js) {
+    if (!v.web) return;
+    v.web->ExecuteScript(js.c_str(),
+        MakeHandler<ICoreWebView2ExecuteScriptCompletedHandler, HRESULT, LPCWSTR>(kIID_ExecScript, [](HRESULT, LPCWSTR) { return S_OK; }));
+}
+
+// 1.2.0: the radio forwards its own buttons here while it has faded out for the page's music
+void PollMediaCommands() {
+    if (!g.mediaActive || !g.mediaOwner || !rr.media_command) return;
+    for (int guard = 0; guard < 16; ++guard) {
+        int c = rr.media_command();
+        if (c == 0) break;
+        Log("media command from radio: " + std::to_string(c));
+        if (c == 1) Exec(*g.mediaOwner, L"window.__rrMediaCtl&&window.__rrMediaCtl.playpause()");
+        else if (c == 2) Exec(*g.mediaOwner, L"window.__rrMediaCtl&&window.__rrMediaCtl.next()");
+        else if (c == 3) Exec(*g.mediaOwner, L"window.__rrMediaCtl&&window.__rrMediaCtl.prev()");
+        else if (c >= 1000 && c <= 1100) {
+            double vol = (c - 1000) / 100.0;
+            wchar_t buf[96]; _snwprintf(buf, 96, L"window.__rrMediaCtl&&window.__rrMediaCtl.setVol(%.2f)", vol);
+            Exec(*g.mediaOwner, buf);
+        }
+    }
+}
 
 void Cdp(View& v, const wchar_t* method, const json& params) {
     if (!v.web) return;
@@ -555,10 +696,40 @@ void CreateController(View& v) {
                     }
                 }
             }
+            // 1.2.0: the watch script posts the page's media state here; report it so the radio fades out and shows the title
+            v.web->add_WebMessageReceived(MakeHandler<ICoreWebView2WebMessageReceivedEventHandler, ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs*>(kIID_WebMessage,
+                [pv](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* a) -> HRESULT {
+                    LPWSTR s = nullptr;
+                    if (SUCCEEDED(a->TryGetWebMessageAsString(&s)) && s) {
+                        std::string js = Utf8(std::wstring(s)); CoTaskMemFree(s);
+                        json m = json::parse(js, nullptr, false);
+                        if (m.is_object() && m.value("t", std::string()) == "media") {
+                            if (!pv->mediaMsgSeen) { pv->mediaMsgSeen = true; Log(Utf8(pv->set.name) + ": media watch connected"); }
+                            bool np = m.value("playing", false);
+                            std::wstring nt = Wide(m.value("title", std::string()));
+                            if (np != pv->mediaPlaying || nt != pv->mTitle) {
+                                std::string diag = " (elems=" + std::to_string(m.value("na", 0)) + ", ms=" + m.value("ms", std::string("?")) + ")";
+                                Log(Utf8(pv->set.name) + (np ? ": audio playing - " + Utf8(nt) : std::string(": audio stopped")) + diag);
+                            }
+                            pv->mediaPlaying = np; pv->mTitle = nt;
+                            pv->mArtist = Wide(m.value("artist", std::string()));
+                            pv->mAlbum = Wide(m.value("album", std::string()));
+                            UpdateMedia();
+                        }
+                    }
+                    return S_OK;
+                }), &tok);
             Cdp(v, L"Page.enable", json::object());
-            v.web->Navigate(v.set.url.c_str());
-            Log(Utf8(v.set.name) + ": WebView2 started, loading " + Utf8(v.set.url));
-            if (v.open) StartCast(v);
+            // register the watch script FIRST, then load the page (so it is in place before the page's document is created)
+            v.web->AddScriptToExecuteOnDocumentCreated(kMediaScript,
+                MakeHandler<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler, HRESULT, LPCWSTR>(kIID_AddScript,
+                    [pv](HRESULT, LPCWSTR) -> HRESULT {
+                        if (!pv->web) return S_OK;
+                        pv->web->Navigate(pv->set.url.c_str());
+                        Log(Utf8(pv->set.name) + ": WebView2 started, loading " + Utf8(pv->set.url));
+                        if (pv->open) StartCast(*pv);
+                        return S_OK;
+                    }));
             return S_OK;
         }));
 }
@@ -761,6 +932,9 @@ void KeepFocusOnGame() {
 void Tick() {
     DWORD now = GetTickCount();
     KeepFocusOnGame();
+    // 1.2.0: while a page plays, keep the radio's media link alive (an add-on not heard from for 5 s is dropped)
+    UpdateMedia();          // keep the duck alive and bridge short gaps (track changes)
+    PollMediaCommands();   // radio buttons -> the playing page
     for (View* pv : g.views) {
         View& v = *pv;
         if (now - v.lastReg >= 1000) {   // keep the app on the phone
@@ -838,6 +1012,8 @@ DWORD WINAPI Worker(LPVOID) {
         delete v;
     }
     g.views.clear();
+    g.mediaOwner = nullptr;
+    if (g.mediaActive && rr.media_none) { rr.media_none(); g.mediaActive = false; }   // let the radio come back on shutdown
     if (g.env) { g.env->Release(); g.env = nullptr; }
     if (g.wic) { g.wic->Release(); g.wic = nullptr; }
     DestroyWindow(g.timer); g.timer = nullptr;

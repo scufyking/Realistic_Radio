@@ -2,6 +2,23 @@
 
 **English** · [Deutsch](#changelog-deutsch)
 
+## 1.9.0 – Spotify connected to the radio, jobs without F5/F9
+
+### New
+- **Spotify is connected to the radio (Web-App 1.2.0):** when Spotify or another page in the phone plays music, the radio fades out and shows the title. When the music stops, the radio comes back. The radio's keys then control the music: next / previous track, pause and volume.
+- **New add-on Live 1.0.1 (`realistic-radio-live.dll`):** jobs from Jobs+ and lines from Bus+ go straight into the running game, without F5/F9. Truck, bus and route stay as they are. Only for ETS2 1.62.4.2 in single player; with any other version it switches itself off and the add-ons use F5/F9 as before.
+- **"Fix radio overlay"** in the settings menu (Ctrl + 0): sets up the display in the truck again if it is missing.
+
+### Add-ons
+- Jobs+ 1.1.0 and Bus+ 1.2.0: support for the new add-on Live.
+- For add-on authors: `media_command` in `rr_addon.h` passes the radio's keys on to a music add-on.
+
+### Known issue: display error
+- **The display in the truck is sometimes missing after the start:** this may be fixed now. It only affects some players and cannot be reproduced reliably, so it is still being investigated. If it happens to you: **Ctrl + 0 → "Fix radio overlay"**. If that does not help, please send `plugins\realistic-radio\realistic-radio.log` right after that session (the next start overwrites it) and say which other plugins you use.
+
+### Upgrade notes
+- Replace `realistic-radio.dll` and the add-on DLLs you use in the `plugins` folder. For jobs without F5/F9, add `realistic-radio-live.dll`. Settings stay as they are.
+
 ## 1.8.4 – In-cab screen with Snowymoon / ReShade
 
 ### Fixed
@@ -386,6 +403,23 @@
 
 <a id="changelog-deutsch"></a>
 # Changelog (Deutsch)
+
+## 1.9.0 – Spotify mit dem Radio verbunden, Aufträge ohne F5/F9
+
+### Neu
+- **Spotify ist mit dem Radio verbunden (Web-App 1.2.0):** Spielt Spotify oder eine andere Seite im Handy Musik, blendet das Radio aus und zeigt den Titel an. Hört die Musik auf, kommt das Radio zurück. Die Radio-Tasten steuern dann die Musik: nächster / voriger Titel, Pause und Lautstärke.
+- **Neues Add-on Live 1.0.1 (`realistic-radio-live.dll`):** Aufträge aus Aufträge+ und Linien aus Bus+ kommen direkt ins laufende Spiel, ohne F5/F9. LKW, Bus und Route bleiben, wie sie sind. Nur für ETS2 1.62.4.2 im Einzelspieler; mit jeder anderen Version schaltet es sich selbst ab, und die Add-ons nehmen wie bisher F5/F9.
+- **„Radio-Overlay reparieren“** im Einstellungsmenü (Strg + 0): setzt die Anzeige im LKW neu, wenn sie fehlt.
+
+### Add-ons
+- Aufträge+ 1.1.0 und Bus+ 1.2.0: Unterstützung für das neue Add-on Live.
+- Für Add-on-Entwickler: `media_command` in `rr_addon.h` gibt die Radio-Tasten an ein Musik-Add-on weiter.
+
+### Bekanntes Problem: Anzeige-Fehler
+- **Die Anzeige im LKW fehlt manchmal nach dem Start:** Der Fehler ist vielleicht behoben. Er tritt nur bei einem Teil der Spieler auf und lässt sich nicht zu 100 % nachstellen, deshalb wird er weiterhin untersucht. Falls er bei dir auftritt: **Strg + 0 → „Radio-Overlay reparieren“**. Hilft das nicht, schick bitte direkt nach dieser Sitzung die Datei `plugins\realistic-radio\realistic-radio.log` (der nächste Start überschreibt sie) und schreib dazu, welche anderen Plugins du nutzt.
+
+### Update-Hinweise
+- `realistic-radio.dll` und die Add-on-DLLs, die du nutzt, im Ordner `plugins` ersetzen. Für Aufträge ohne F5/F9 kommt `realistic-radio-live.dll` dazu. Die Einstellungen bleiben, wie sie sind.
 
 ## 1.8.4 – In-Cab-Display mit Snowymoon / ReShade
 

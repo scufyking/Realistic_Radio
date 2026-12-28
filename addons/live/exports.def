@@ -1,0 +1,6 @@
+EXPORTS
+    scs_telemetry_init
+    scs_telemetry_shutdown
+    rr_live_ready
+    rr_live_job
+    rr_live_line

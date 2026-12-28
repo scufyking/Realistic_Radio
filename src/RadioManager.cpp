@@ -350,6 +350,11 @@ bool RadioManager::MenuTick(InputManager& input) {
         menu_.SetStatus("Erkenne den sichtbaren Bereich \u2026 (Navigation im LKW muss zu sehen sein)",
                         "Detecting the visible area \u2026 (the navigation must be visible in the truck)");
         break;
+    case SettingsMenu::FixOverlay:
+        D3D11Overlay::RefixScreen();
+        menu_.SetStatus("Radio-Overlay wird neu gesetzt \u2013 Men\u00fc schlie\u00dfen und kurz warten",
+                        "Fixing the radio overlay \u2013 close the menu and wait a moment");
+        break;
     case SettingsMenu::OpenLogoFolder:
         ShellExecuteW(nullptr, L"open", overlay_.LogoDir().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
         break;
@@ -1265,6 +1270,24 @@ void RadioManager::OnAction(Action a, bool hold) {
             i.noticeText = L10n::Fill(L10n::Pick(L"{key}: zur\u00fcck zur Navigation", L"{key}: back to the navigation", en), {{L"{key}", key}});
             i.headline = i.noticeApp; i.title = i.noticeTitle; i.subtitle = i.noticeText; i.lcd = i.noticeTitle + L": " + i.noticeText;
             overlay_.Show(i, "", 5.0);
+        }
+        return;
+    }
+    // 1.9.0: while the radio has faded out for the phone's music (Spotify ...), its own buttons steer that music
+    if (extDucked_ && (a == Action::Next || a == Action::Previous || a == Action::Stop || a == Action::VolumeUp || a == Action::VolumeDown)) {
+        auto m = ExternalMedia::Get();
+        if (a == Action::VolumeUp || a == Action::VolumeDown) {
+            extMediaVol_ = std::clamp(extMediaVol_ + (a == Action::VolumeUp ? 5 : -5), 0, 100);
+            ExternalMedia::Command(1000 + extMediaVol_);
+            OverlayInfo i;
+            i.media = true; i.mediaType = "bluetooth"; i.source = L"Bluetooth";
+            i.headline = m.app.empty() ? std::wstring(L"Media") : m.app;
+            i.title = m.title; i.subtitle = m.artist;
+            i.volume = extMediaVol_; i.volumeLabel = L10n::Ov(cfg_.overlay.textVolume);
+            i.lcd = L10n::Ov(cfg_.overlay.textVolume) + L" " + std::to_wstring(extMediaVol_) + L" %";
+            overlay_.Show(i, "", 2.0);
+        } else {
+            ExternalMedia::Command(a == Action::Next ? ExternalMedia::CmdNext : a == Action::Previous ? ExternalMedia::CmdPrevious : ExternalMedia::CmdPlayPause);
         }
         return;
     }

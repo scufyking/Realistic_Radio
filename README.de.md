@@ -14,7 +14,7 @@ Von **ScufyKing**. Das ganze Radio läuft im Spiel:
 
 Eine einzige Datei, `realistic-radio.dll`, in den `plugins`-Ordner des Spiels kopieren, ETS2 starten, das Radio läuft. Senderdaten und Sounds stecken in der DLL.
 
-> **Version 1.8.4** · [Änderungen](CHANGELOG.md#changelog-deutsch)
+> **Version 1.9.0** · [Änderungen](CHANGELOG.md#changelog-deutsch)
 >
 > **Stand:** Getestet in ETS2 1.61 (Windows x64) mit mehreren MAN- und Scania-Modellen sowie Mod-LKW: Das Plugin wird geladen, liest die LKW-Position, wechselt Sender nach Region, spielt Ton ab und zeigt Sender und Lautstärke auf dem Navi-Bildschirm. Daten für American Truck Simulator sind enthalten, ATS ist aber ungetestet.
 
@@ -431,7 +431,7 @@ Nachrichten und Anrufe werden in `realistic-radio\phone-ets2.json` (`phone-ats.j
 
 Die Handy-Einstellungen gehören zu den Navi-Einstellungen und werden deshalb **je LKW-Preset** gespeichert: Wechselst du in einen LKW mit eigenem Preset, werden dessen Handy-Einstellungen geladen (Log: `Phone: …`).
 
-**Add-ons – weitere Apps im Handy:** Zusatz-Plugins bringen eigene Apps auf den Startbildschirm, z. B. **Aufträge+** (`realistic-radio-jobs.dll`: eigene Aufträge über F5/F9, nur Einzelspieler) und **Web-App** (`realistic-radio-webapp.dll`: Spotify im Handy über WebView2). Die DLLs kommen einfach neben `realistic-radio.dll` in den `plugins`-Ordner. Eigene Add-ons bauen: siehe `sdk/addon/README.md`.
+**Add-ons – weitere Apps im Handy:** Zusatz-Plugins bringen eigene Apps auf den Startbildschirm, z. B. **Aufträge+** (`realistic-radio-jobs.dll`: eigene Aufträge, nur Einzelspieler), **Bus+** (`realistic-radio-bus.dll`: Fahrplan und eigene Buslinien), **Live** (`realistic-radio-live.dll`: Aufträge und Linien direkt ins laufende Spiel, ohne F5/F9) und **Web-App** (`realistic-radio-webapp.dll`: Spotify im Handy über WebView2). Die DLLs kommen einfach neben `realistic-radio.dll` in den `plugins`-Ordner. Eigene Add-ons bauen: siehe `sdk/addon/README.md`.
 
 ### LKW-Presets (`"presets"`, `"activePreset"`, `"presetAuto"`)
 

@@ -38,6 +38,7 @@ bool ImageRect(float& x, float& y, float& w, float& h);   // where the overlay i
 // target whose size matches (targetW x targetH), the current screen image is drawn on top of what the game
 // rendered (navigation etc.), so the navigation stays and reappears as soon as alpha goes back to 0.
 void EnableScreenHook(bool on);   // call before Install()
+void RefixScreen();               // "Fix Radio Overlay" from the menu: re-hook the in-cab screen (render context changed after the start)
 void SetScreenImage(std::shared_ptr<const OverlayImage> img);
 void SetScreenTarget(int w, int h, int format);   // 0,0 = none; format 0 = any
 void SetScreenAlpha(float a);

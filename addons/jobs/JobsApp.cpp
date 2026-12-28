@@ -18,6 +18,7 @@
 #include "json.hpp"
 #include "SaveGame.h"
 #include "../common/SaveWriter.h"
+#include "../live/LiveApi.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -29,7 +30,7 @@
 #include <sstream>
 #include <thread>
 
-#define JOBS_VERSION "1.0.1"
+#define JOBS_VERSION "1.1.0"
 using json = nlohmann::json;
 namespace fs = std::filesystem;
 
@@ -220,6 +221,7 @@ struct Ui {
     std::string search;
     std::string status;                       // wait / done / error text
     fs::file_time_type requestedAt{};         // F5 must come after this
+    bool live = false;           // the last job went straight into the running game
     DWORD requestTick = 0;
     bool dirty = true;
 } ui;
@@ -269,7 +271,7 @@ void Show() {
         }
         items.push_back({{"type", "button"}, {"id", "go"}, {"title", T("Auftrag anlegen", "Create job")}, {"enabled", all}});
         items.push_back({{"type", "text"}, {"text", std::string(T("Spielstand: ", "Save: ")) + d->profile + " • " + d->saveName + T(" • nur Einzelspieler", " • single player only")}});
-        u["hint"] = T("Danach: F5 drücken, dann F9", "Afterwards: press F5, then F9");
+        u["hint"] = RRLive::Ready() ? T("Kommt sofort in den Frachtmarkt (ohne F5/F9)", "Goes straight into the freight market (no F5/F9)") : T("Danach: F5 drücken, dann F9", "Afterwards: press F5, then F9");
     } else if (ui.screen == "cargo") {
         u["back"] = true; u["title"] = T("Ware", "Cargo");
         items.push_back({{"type", "search"}, {"id", "q"}, {"placeholder", T("Ware suchen …", "Search cargo …")}, {"text", ui.search}});
@@ -305,7 +307,7 @@ void Show() {
         items.push_back({{"type", "button"}, {"id", "cancel"}, {"title", T("Abbrechen", "Cancel")}});
     } else if (ui.screen == "done") {
         u["title"] = T("Auftrag bereit", "Job ready");
-        items.push_back({{"type", "text"}, {"title", T("Jetzt F9 drücken", "Now press F9")}, {"text", ui.status}});
+        items.push_back({{"type", "text"}, {"title", ui.live ? T("Steht im Frachtmarkt", "It is in the freight market") : T("Jetzt F9 drücken", "Now press F9")}, {"text", ui.status}});
         items.push_back({{"type", "button"}, {"id", "again"}, {"title", T("Noch ein Auftrag", "Another job")}});
     } else if (ui.screen == "error") {
         u["title"] = T("Hat nicht geklappt", "That did not work");
@@ -358,6 +360,32 @@ void Apply(const fs::path& file) {
                    {"text", T("Jetzt F9 drücken (Schnellladen)", "Now press F9 (quick load)")}}.dump().c_str());
 }
 
+// straight into the running game (add-on realistic-radio-live.dll). false: not available, use the quick save
+bool ApplyLive() {
+    if (!RRLive::Ready()) return false;
+    std::shared_ptr<Data> d;
+    { std::lock_guard<std::mutex> l(g_dataMtx); d = g_data; }
+    unsigned km = 400, ft = 0, fp = 0; bool est = true;
+    if (d) Distance(*d, ui.from, ui.to, km, ft, fp, est);
+    RRLiveJob j{sizeof(RRLiveJob), ui.from.c_str(), ui.cargo.c_str(), ui.to.c_str(), km, ft, fp, 3 * 1440};
+    char why[64] = "";
+    const int r = RRLive::Job(j, why, sizeof why);
+    if (r < 0) return false;
+    if (r == 0) {
+        const std::string w = why;
+        ui.status = w == "no_offers" ? T("Die Startfirma hat gerade keine Aufträge. Andere Startfirma wählen.", "The start company has no offers right now. Choose another one.")
+                  : w == "no_cargo" ? T("Diese Ware wird gerade nirgends angeboten. Andere Ware wählen.", "Nobody offers this cargo right now. Choose another one.")
+                  : T("Diese Firma gibt es im laufenden Spiel nicht (anderes Profil oder andere Karte?).", "This company is not in the running game (other profile or map?).");
+        Go("error"); return true;
+    }
+    Log("job put into the running game: " + ui.cargo + " " + ui.from + " -> " + ui.to + ", " + std::to_string(km) + " km");
+    ui.live = true;
+    ui.status = std::string(T("Auftragsmarkt → Frachtmarkt, Firma ", "Job market → freight market, company ")) + CompanyName(ui.from) + ":\n" + CargoName(ui.cargo) + " → " + CompanyName(ui.to) +
+                " (" + (est ? T("ca. ", "about ") : "") + std::to_string(km) + " km)\n" + T("Drei Spieltage lang im Angebot.", "On offer for three game days.");
+    Go("done");
+    return true;
+}
+
 void WaitForQuickSave() {
     static fs::path candidate; static uintmax_t lastSize = 0; static fs::file_time_type lastTime{}; static DWORD stableSince = 0;
     for (auto& s : AllSaves(L"quicksave")) {
@@ -387,6 +415,8 @@ void OnEvent(const json& e) {
     else if (id.rfind("city:", 0) == 0) { ui.cityPick = id.substr(5); Go(ui.screen == "fromCity" ? "fromCompany" : "toCompany"); }
     else if (id.rfind("co:", 0) == 0) { (ui.screen == "fromCompany" ? ui.from : ui.to) = id.substr(3); Go("main"); }
     else if (id == "go") {
+        ui.live = false;
+        if (ApplyLive()) return;
         ui.requestedAt = fs::file_time_type::clock::now() - std::chrono::seconds(2);
         // compare with the file times of the quick saves that exist now, so only a new F5 counts
         for (auto& s : AllSaves(L"quicksave")) if (s.time > ui.requestedAt) ui.requestedAt = s.time;

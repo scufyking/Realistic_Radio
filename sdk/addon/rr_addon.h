@@ -87,6 +87,11 @@ typedef struct rr_addon_api {
     void (*media_set)(const wchar_t* app, const wchar_t* title, const wchar_t* artist, const wchar_t* album, int status, long long posMs, long long lenMs, int caps);
     void (*media_cover)(const uint32_t* px, int w, int h);
     void (*media_none)(void);
+    /* Poll about every frame while you play: the radio's own buttons (next / previous / volume) are forwarded here when
+     * the radio has faded out for your music. Returns a command to carry out on your side, 0 = nothing.
+     *   1 = play / pause   2 = next track   3 = previous track   1000..1100 = set volume to (value - 1000) percent
+     * (may be null when running under Realistic Radio older than 1.9.0 - check before calling). */
+    int (*media_command)(void);
 } rr_addon_api;
 
 /* Finds Realistic Radio in this game process and fills `api`. Returns 1 when Realistic Radio 1.7.0 or newer is there. */
@@ -113,6 +118,7 @@ static int rr_addon_load(rr_addon_api* api) {
         RR_GET(media_set, "rr_media_set");
         RR_GET(media_cover, "rr_media_cover");
         RR_GET(media_none, "rr_media_none");
+        RR_GET(media_command, "rr_media_command");
 #undef RR_GET
         return api->api_version && api->api_version() >= 2 && api->app_register && api->app_ui && api->app_events;
     }

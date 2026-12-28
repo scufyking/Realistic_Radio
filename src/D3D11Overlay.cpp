@@ -76,6 +76,7 @@ inline int ChainVt(ID3D11DeviceContext* c) {
 }
 bool g_wantScreenHook = false;
 std::atomic<bool> g_screenHooked{false};
+void* g_foreignVt[8] = {}; int g_nForeign = 0;   // context tables of other tools, left alone (checked once each)
 std::atomic<float> g_screenDim{0.f};   // 0 = full brightness (the cab screen dims at night like a real display)
 // Screen layers: 0 = Realistic Radio, 1 = Trucker Chat (separate plugin, PluginApi.cpp). Each has its own picture, target size and area;
 // both are drawn into a matching render target in this order.
@@ -659,9 +660,8 @@ void HookGameContext(IDXGISwapChain* sc) {
         // Direct3D's functions. A tool's own function there (TM Real Walk puts its own table over Direct3D's in the cab)
         // forwards through Direct3D's table and our hook in it: hooking that, too, made the two call each other without
         // end - the game crashed (stack overflow).
-        static void* foreignVt[8] = {}; static int nForeign = 0;   // tables of other tools seen (checked once each)
         bool foreign = false;
-        for (int i = 0; i < nForeign && !known; ++i) if (foreignVt[i] == cvt) foreign = true;
+        for (int i = 0; i < g_nForeign && !known; ++i) if (g_foreignVt[i] == cvt) foreign = true;
         bool outside = false;        // a table outside d3d11.dll, but with Direct3D's own functions in our two slots
         bool firstForeign = false;   // 1.8.4: a tool's table, and no table of Direct3D hooked yet
         if (!known && !foreign) {
@@ -677,7 +677,7 @@ void HookGameContext(IDXGISwapChain* sc) {
             firstForeign = outside && !(isD3d11(ModulePathOf(cvt[33])) && isD3d11(ModulePathOf(cvt[34]))) && g_nVts.load() == 0;
             foreign = outside && !(isD3d11(ModulePathOf(cvt[33])) && isD3d11(ModulePathOf(cvt[34]))) && !firstForeign;
             if (foreign) {
-                if (nForeign < 8) foreignVt[nForeign++] = cvt;
+                if (g_nForeign < 8) g_foreignVt[g_nForeign++] = cvt;
                 Log::Write("Screen: the game's render context uses a method table of another tool now (%s, its OMSetRenderTargets in %s, "
                            "e.g. TM Real Walk in the cab) - left to it: it forwards to Direct3D's table and the radio's hook there",
                            mod == L"?" ? "in its own memory" : Narrow(mod).c_str(), Narrow(ModulePathOf(cvt[33])).c_str());
@@ -914,6 +914,11 @@ void Uninstall() {
     g_alpha = 0;
 }
 void EnableScreenHook(bool on) { if (on) g_wantScreenHook = true; }   // only switched on (the chat of the combined DLL may need it too)
+void RefixScreen() {   // "Fix Radio Overlay" from the menu: let the normal per-frame logic re-examine tables (safe, one-shot)
+    g_wantScreenHook = true;
+    g_nForeign = 0;      // forget the tables we had left alone, so the next frames re-check them once
+    Log::Write("Screen: Fix Radio Overlay - letting the hook re-check the render tables");
+}
 void SetLayerScreenImage(int L, std::shared_ptr<const OverlayImage> img) { std::lock_guard<std::mutex> l(g_scrImgMtx[L]); g_scrImg[L] = std::move(img); ++g_scrImgVersion[L]; }
 void SetLayerScreenTarget(int L, int w, int h, int format) { g_scrW[L] = w; g_scrH[L] = h; g_scrFmt[L] = format; }
 void SetLayerScreenAlpha(int L, float a) { g_scrAlpha[L] = a; }

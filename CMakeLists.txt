@@ -72,6 +72,18 @@ else()
 endif()
 set_target_properties(realistic-radio-bus PROPERTIES PREFIX "" OUTPUT_NAME "realistic-radio-bus")
 
+# Add-on "Realistic Radio Live" (realistic-radio-live.dll): puts the jobs of Jobs+ and the lines of Bus+ into the running
+# game (no quick save). Bound to one game version; without it both use the quick save.
+add_library(realistic-radio-live SHARED addons/live/Live.cpp addons/live/resources.rc addons/live/exports.def)
+target_include_directories(realistic-radio-live PRIVATE addons/live sdk/include)
+target_compile_definitions(realistic-radio-live PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX _WIN32_WINNT=0x0A00)
+target_link_libraries(realistic-radio-live PRIVATE psapi)
+if(NOT MSVC)
+    target_compile_options(realistic-radio-live PRIVATE -fms-extensions)
+    target_link_options(realistic-radio-live PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+set_target_properties(realistic-radio-live PROPERTIES PREFIX "" OUTPUT_NAME "realistic-radio-live")
+
 # Example add-on for add-on authors (sdk/addon/example): a small "list" app
 add_library(realistic-radio-hello SHARED sdk/addon/example/HelloApp.cpp addons/jobs/exports.def)
 target_include_directories(realistic-radio-hello PRIVATE sdk/addon sdk/include)

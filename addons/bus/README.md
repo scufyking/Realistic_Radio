@@ -1,4 +1,4 @@
-# Realistic Radio Bus+ 1.1.0
+# Realistic Radio Bus+ 1.2.0
 
 **Deutsch** · [English](#english)
 
@@ -47,6 +47,8 @@ Die Halte und Fahrgäste stehen im Spielstand. Das Spiel speichert nach jedem Ha
 4. **Uhrzeit** der Abfahrt wählen (jeden Tag, in 15-Minuten-Schritten).
 5. **Linie anlegen** → **F5** drücken (Schnellspeichern). Das Handy trägt die Linie in diesen Spielstand ein.
 6. **F9** drücken (Schnellladen) → die Linie steht in den **Vertragsfahrten** der Start-Haltestelle, einen Spieltag lang.
+
+**Ohne F5/F9:** Liegt das Add-on **Live** (`realistic-radio-live.dll`) mit im `plugins`-Ordner, entfallen Schritt 5 (F5) und 6. **Linie anlegen** genügt, und die Linie steht sofort in den Vertragsfahrten. Bus und Route bleiben, wie sie sind.
 
 ## Gut zu wissen
 - Für die Linie ersetzt das Plugin **eine** der Linien der Start-Haltestelle im Schnellspeicherstand. Den Bus für die Schnell-Fahrt übernimmt es von dieser Linie. Sonst ändert sich nichts. Eine Kopie des Originals kommt nach `plugins\realistic-radio\backup`.
@@ -99,6 +101,8 @@ Stops and passengers come from the save. The game saves after every stop and eve
 5. **Create the line** → press **F5** (quick save). The phone puts the line into that save.
 6. Press **F9** (quick load) → the line is in the **contract jobs** of the start stop for one game day.
 
+**Without F5/F9:** with the add-on **Live** (`realistic-radio-live.dll`) in the `plugins` folder, F5 and F9 are not needed. **Create the line** is enough, and the line is in the contract jobs at once. The bus and the route stay as they are.
+
 Good to know:
 - The add-on replaces **one** line offer of the start stop in the quick save, and the bus for the quick job comes from that offer. Nothing else changes, and a copy of the original goes to `plugins\realistic-radio\backup`.
 - Distance and time of each leg come from the line offers in the save.
@@ -113,6 +117,7 @@ Good to know:
 License: MPL 2.0 · © 2026 ScufyKing · uses tiny-AES-c (public domain) and miniz (MIT).
 
 ## Changelog
+- **1.2.0:** Lines go straight into the running game with the new add-on Live (no F5/F9). Without it, everything works as before.
 - **1.1.0:** Driving time until the next rest (with notices), logbook with a trip report for every job (punctuality per stop, passengers, pay).
 - **1.0.1:** Fix: "Fehler beim Laden des Spielstands" after F9 with Steam Cloud profiles – the changed save is now written through Steam. Backup moved to `plugins\realistic-radio\backup`.
 - **1.0.0:** First version.

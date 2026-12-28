@@ -92,6 +92,7 @@ private:
     bool extDucked_ = false;
     unsigned extTrack_ = 0, extCover_ = 0;
     ULONGLONG extCardAt_ = 0;
+    int extMediaVol_ = 100;   // volume of the phone's music (Spotify ...), controlled by the radio's buttons while it ducks
     std::vector<int> BluetoothDiscs() const;
     std::wstring Money(long long amount) const;
     unsigned gameTime_ = 0;

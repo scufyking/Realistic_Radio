@@ -23,6 +23,7 @@
 #include "json.hpp"
 #include "BusLogic.h"
 #include "../common/SaveWriter.h"
+#include "../live/LiveApi.h"
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -35,7 +36,7 @@
 #include <sstream>
 #include <thread>
 
-#define BUS_VERSION "1.1.0"
+#define BUS_VERSION "1.2.0"
 using json = nlohmann::json;
 namespace fs = std::filesystem;
 
@@ -321,6 +322,7 @@ struct Ui {
     LinePlan plan;
     std::string status;
     fs::file_time_type requestedAt{};
+    bool live = false;           // the last line went straight into the running game
     bool dirty = true, open = false;
 } ui;
 
@@ -713,7 +715,7 @@ void ShowPlan(json& u, json& items, const State* s) {
     else if (estimated) items.push_back(Text(T("„ca.“: Diese Strecke kam in keinem Angebot vor – Entfernung und Zeit sind geschätzt.",
                                                "\"about\": no offer had this leg - distance and time are estimated.")));
     items.push_back(json{{"type", "button"}, {"id", "go"}, {"title", T("Linie anlegen", "Create the line")}, {"enabled", problem.empty()}});
-    u["hint"] = T("Danach: F5 drücken, dann F9", "Afterwards: press F5, then F9");
+    u["hint"] = RRLive::Ready() ? T("Kommt sofort in die Vertragsfahrten (ohne F5/F9)", "Goes straight into the contract jobs (no F5/F9)") : T("Danach: F5 drücken, dann F9", "Afterwards: press F5, then F9");
 }
 
 void ShowPick(json& u, json& items, const State* s, const std::string& nearest) {
@@ -795,7 +797,7 @@ void Show() {
         items.push_back(json{{"type", "button"}, {"id", "cancel"}, {"title", T("Abbrechen", "Cancel")}});
     } else if (ui.screen == "done") {
         u["title"] = T("Linie bereit", "Line ready");
-        items.push_back(Text(ui.status, T("Jetzt F9 drücken", "Now press F9")));
+        items.push_back(Text(ui.status, ui.live ? T("Steht in den Vertragsfahrten", "It is in the contract jobs") : T("Jetzt F9 drücken", "Now press F9")));
         items.push_back(json{{"type", "button"}, {"id", "again"}, {"title", T("Fertig", "Done")}});
     } else if (ui.screen == "error") {
         u["title"] = T("Hat nicht geklappt", "That did not work");
@@ -836,6 +838,36 @@ void Apply(const fs::path& file) {
                 StopName(ui.plan.source) + ":\n" + line + "\n" + T("Abfahrt ", "Departure ") + Clock(ui.plan.departure) + T(" • einen Spieltag lang im Angebot", " • on offer for one game day");
     Go("done");
     if (rr.notify) rr.notify(json{{"app", "Bus+"}, {"icon", "message"}, {"title", T("Linie bereit", "Line ready")}, {"text", T("Jetzt F9 drücken (Schnellladen)", "Now press F9 (quick load)")}}.dump().c_str());
+}
+
+// straight into the running game (add-on realistic-radio-live.dll). false: not available, use the quick save
+bool ApplyLive(const State& s) {
+    if (!RRLive::Ready()) return false;
+    std::vector<const char*> to; std::vector<unsigned> km, time, ferry, base;
+    const auto legs = PlanLegs(s);
+    if (legs.size() != ui.plan.targets.size() || legs.empty()) return false;
+    for (size_t i = 0; i < legs.size(); ++i) {
+        to.push_back(ui.plan.targets[i].c_str());
+        km.push_back(legs[i].leg.km); time.push_back(legs[i].leg.time); ferry.push_back(legs[i].leg.ferry); base.push_back(legs[i].leg.base);
+    }
+    RRLiveLine l{sizeof(RRLiveLine), ui.plan.source.c_str(), ui.plan.tourist ? 1 : 0, (unsigned)to.size(), to.data(), km.data(), time.data(), ferry.data(), base.data(), ui.plan.departure, 1440};
+    char why[64] = "";
+    const int r = RRLive::Line(l, why, sizeof why);
+    if (r < 0) return false;
+    if (r == 0) {
+        const std::string w = why;
+        ui.status = w == "no_lines" ? T("Am Start gibt es gerade keine Linien. Andere Haltestelle wählen.", "The start has no lines right now. Choose another stop.")
+                                    : T("Eine Haltestelle gibt es im laufenden Spiel nicht (anderes Profil oder andere Karte?).", "A stop is not in the running game (other profile or map?).");
+        Go("error"); return true;
+    }
+    std::string line = StopName(ui.plan.source);
+    for (auto& t : ui.plan.targets) line += " → " + StopName(t);
+    Log("line put into the running game: " + line);
+    ui.live = true;
+    ui.status = std::string(T("Vertragsfahrten von ", "Contract jobs at ")) + StopName(ui.plan.source) + ":\n" + line + "\n" + T("Abfahrt ", "Departure ") + Clock(ui.plan.departure) +
+                T(" • einen Spieltag lang im Angebot", " • on offer for one game day");
+    Go("done");
+    return true;
 }
 
 void WaitForQuickSave() {
@@ -907,6 +939,8 @@ void OnEvent(const json& e) {
     }
     else if (id == "go") {
         if (!s || !s->ok || !PlanProblem(*s, PlanLegs(*s)).empty()) { ui.dirty = true; return; }
+        ui.live = false;
+        if (ApplyLive(*s)) return;
         ui.requestedAt = fs::file_time_type::clock::now() - std::chrono::seconds(2);
         for (auto& q : AllSaves(L"quicksave")) if (q.time > ui.requestedAt) ui.requestedAt = q.time;
         Go("wait");

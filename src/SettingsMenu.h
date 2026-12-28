@@ -40,7 +40,7 @@ extern std::function<std::wstring(bool)> g_outsideStatus;   // "quieter outside 
 class SettingsMenu {
 public:
     enum class Result { Open, Closed };
-    enum Command { None = 0, OpenMusicFolder, ClearLogos, OpenLogoFolder, DetectScreen, AutoStoreButtons, OpenTruckLogoFolder, PreviewStartLogo, OpenStylesFolder, PhoneTest, PhoneTestCall,
+    enum Command { None = 0, OpenMusicFolder, ClearLogos, OpenLogoFolder, DetectScreen, AutoStoreButtons, OpenTruckLogoFolder, PreviewStartLogo, OpenStylesFolder, PhoneTest, PhoneTestCall, FixOverlay,
                    PresetNew, PresetLink, PresetUnlink, PresetDelete, PresetLoad };   // preset commands are handled by the menu itself
     struct Folder { std::wstring name; int tracks; };   // music folder = one USB / CD (name empty = main folder)
     void Open(const Config& cfg);
