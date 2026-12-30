@@ -647,6 +647,51 @@ void* OriginalDxgiSlot(void** vt, int idx) {
 }
 
 
+// 1.9.1: the hook is set, but is it still there and does the game go through it? Seen with some players: "screen hook on,
+// 0 render-target changes" for the whole session. Two ways out, both checked at the end of a frame:
+//  1. our entry in the table was overwritten with Direct3D's own function (table restored): put it in again
+//  2. nothing arrives for many frames although the entry is there (a tool or the runtime calls Direct3D's functions
+//     without the table): code hook on these functions themselves
+std::atomic<bool> g_refix{false};   // "Fix Radio Overlay": do not wait
+void CheckScreenHook(void** cvt) {
+    static long long lastCalls = 0; static int quiet = 0, restored = 0; static bool gaveUp = false;
+    const bool now = g_refix.exchange(false);
+    int cur = -1; const int n = g_nVts.load();
+    for (int i = 0; i < n; ++i) if (g_vts[i].vt == cvt) cur = i;
+    if (cur >= 0 && restored < 50 && (cvt[33] != (void*)&HookOMSetRT || cvt[34] != (void*)&HookOMSetRTUAV)) {
+        bool again = false;   // only over Direct3D's own function; another tool in the slot has ours behind it
+        if (cvt[33] != (void*)&HookOMSetRT && IsD3d11Path(ModulePathOf(cvt[33]))) { OMSetRTFn was = nullptr; if (PatchSlot(cvt, 33, (void*)&HookOMSetRT, (void**)&was)) { g_vts[cur].rt = was; again = true; } }
+        if (cvt[34] != (void*)&HookOMSetRTUAV && IsD3d11Path(ModulePathOf(cvt[34]))) { OMSetRTUAVFn was = nullptr; if (PatchSlot(cvt, 34, (void*)&HookOMSetRTUAV, (void**)&was)) { g_vts[cur].rtuav = was; again = true; } }
+        if (again && (++restored <= 3 || restored == 50)) Log::Write("Screen: the hook in the render context's table was gone (table restored) - set again (%d)", restored);
+    }
+    const long long calls = g_rtCalls.load();
+    if (calls != lastCalls) { lastCalls = calls; quiet = 0; return; }
+    if (n == 0 || gaveUp || (++quiet < 300 && !(now && quiet >= 10))) return;
+    quiet = 0;
+    int raw = -1;
+    for (int i = 0; i < n; ++i) if (IsD3d11Path(ModulePathOf((void*)g_vts[i].rt)) && IsD3d11Path(ModulePathOf((void*)g_vts[i].rtuav))) { raw = i; if (i == cur) break; }
+    Log::Write("Screen: no render-target change reaches the hook (table %s, OMSetRenderTargets there: %s, code hook %s)", cur >= 0 ? "known" : "not hooked",
+               cvt[33] == (void*)&HookOMSetRT ? "the radio's" : Narrow(ModulePathOf(cvt[33])).c_str(), g_detRtTarget ? "already on" : "off");
+    {   // which plugins are there - to find the one that causes it
+        std::string list; HMODULE mods[1024]; DWORD need = 0;
+        if (EnumProcessModules(GetCurrentProcess(), mods, sizeof(mods), &need))
+            for (DWORD k = 0; k < std::min<DWORD>(need / sizeof(HMODULE), 1024); ++k) {
+                wchar_t p[MAX_PATH] = {0}; GetModuleFileNameW(mods[k], p, MAX_PATH); std::wstring lp = p; for (auto& ch : lp) ch = towlower(ch);
+                if (lp.find(L"\\plugins\\") != std::wstring::npos || lp.find(L"overlay") != std::wstring::npos || lp.find(L"hook") != std::wstring::npos) list += (list.empty() ? "" : ", ") + Narrow(lp.substr(lp.find_last_of(L'\\') + 1));
+            }
+        Log::Write("Screen: plugins and overlays loaded: %s", list.empty() ? "none" : list.c_str());
+    }
+    gaveUp = true;
+    if (g_detRtTarget || raw < 0) return;
+    MH_STATUS st = MH_Initialize();
+    if (st != MH_OK && st != MH_ERROR_ALREADY_INITIALIZED) { Log::Write("Screen: code hooks not available (%s)", MH_StatusToString(st)); return; }
+    void *rt = (void*)g_vts[raw].rt, *uav = (void*)g_vts[raw].rtuav;
+    g_detRtTarget = rt;
+    const bool a = Detour(rt, (void*)&DetOMSetRT, g_trampRt, "OMSetRenderTargets");
+    const bool b = a && Detour(uav, (void*)&DetOMSetRTUAV, g_trampRtUav, "OMSetRenderTargetsAndUnorderedAccessViews");
+    if (a) Log::Write("Screen: code hooks on the render-target functions are on%s", b ? "" : " (first one only)");
+}
+
 void HookGameContext(IDXGISwapChain* sc) {
     if (!g_wantScreenHook) return;
     ID3D11Device* d = nullptr;
@@ -700,6 +745,7 @@ void HookGameContext(IDXGISwapChain* sc) {
                 }
             }
         }
+        CheckScreenHook(cvt);
         c->Release();
     }
     d->Release();
@@ -916,6 +962,7 @@ void Uninstall() {
 void EnableScreenHook(bool on) { if (on) g_wantScreenHook = true; }   // only switched on (the chat of the combined DLL may need it too)
 void RefixScreen() {   // "Fix Radio Overlay" from the menu: let the normal per-frame logic re-examine tables (safe, one-shot)
     g_wantScreenHook = true;
+    g_refix = true;      // 1.9.1: and look now whether the hook gets anything
     g_nForeign = 0;      // forget the tables we had left alone, so the next frames re-check them once
     Log::Write("Screen: Fix Radio Overlay - letting the hook re-check the render tables");
 }

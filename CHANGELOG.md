@@ -2,6 +2,19 @@
 
 **English** · [Deutsch](#changelog-deutsch)
 
+## 1.9.1 – In-cab display fixed
+
+### Fixed
+- **For some players the display in the truck was missing for the whole session:** the radio played, but nothing showed on the navigation screen (log: "screen hook on, 0 render-target changes"). The radio now keeps checking whether its display is still connected to the game. If something else removed it, the radio puts it back by itself. If still nothing arrives, it uses a second way.
+- **"Fix radio overlay"** (Ctrl + 0) now starts this check right away.
+- If the display is ever missing again, the log now also lists the other plugins and overlays that are loaded.
+
+### Add-ons
+- Unchanged: Jobs+ 1.1.0, Bus+ 1.2.0, Live 1.0.1, Web-App 1.2.0.
+
+### Upgrade notes
+- From 1.9.0: only replace `realistic-radio.dll` in the `plugins` folder. Settings and add-ons stay as they are.
+
 ## 1.9.0 – Spotify connected to the radio, jobs without F5/F9
 
 ### New
@@ -403,6 +416,19 @@
 
 <a id="changelog-deutsch"></a>
 # Changelog (Deutsch)
+
+## 1.9.1 – Anzeige im LKW repariert
+
+### Behoben
+- **Die Anzeige im LKW fehlte bei einigen Spielern die ganze Sitzung:** Das Radio lief, aber auf dem Navi-Bildschirm war nichts zu sehen (im Log: „screen hook on, 0 render-target changes“). Das Radio prüft jetzt laufend, ob seine Anzeige noch im Spiel hängt. Wurde sie von etwas anderem entfernt, setzt es sie von selbst wieder ein. Kommt trotzdem nichts an, nimmt es einen zweiten Weg.
+- **„Radio-Overlay reparieren“** (Strg + 0) löst diese Prüfung jetzt sofort aus.
+- Fehlt die Anzeige doch einmal, steht im Log jetzt auch, welche anderen Plugins und Overlays geladen sind.
+
+### Add-ons
+- Unverändert: Aufträge+ 1.1.0, Bus+ 1.2.0, Live 1.0.1, Web-App 1.2.0.
+
+### Update-Hinweise
+- Von 1.9.0: nur `realistic-radio.dll` im Ordner `plugins` ersetzen. Einstellungen und Add-ons bleiben, wie sie sind.
 
 ## 1.9.0 – Spotify mit dem Radio verbunden, Aufträge ohne F5/F9
 
